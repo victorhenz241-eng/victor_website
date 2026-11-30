@@ -15,9 +15,6 @@ tools: SBCL turns Lisp data into HTML, and plain CSS and JavaScript do the rest.
   ⌘K menu and a place in the side column, with no new HTML.
 - **A hand-written HTML renderer.** [`src/html.lisp`](src/html.lisp) is about a
   hundred lines that turn `(:a :href "…" "GitHub")` into `<a href="…">GitHub</a>`.
-- **"(λ) source".** A switch in the header turns each section into the real Lisp that
-  produced it, comments included, with line numbers and syntax colors. The build
-  reads its own source files with `READ` + `FILE-POSITION` to cut out each form exactly.
 - **Measured build stats.** The footer says how long the pages took to render and
   how many bytes the page weighs. The size is inside the page it measures, so the
   build guesses, measures and repeats until the number describes itself.
@@ -76,7 +73,6 @@ src/
   content.lisp     all the text, as Lisp data
   html.lisp        Lisp lists -> HTML
   pages.lisp       layout, building blocks and pages (defpage macro)
-  source.lisp      the "(λ) source" view: slices and colors the real source
   stats.lisp       the footer's build numbers
   media.lisp       photos and videos: shown only if the file exists, sizes read from the bytes
   build.lisp       writes everything into public/

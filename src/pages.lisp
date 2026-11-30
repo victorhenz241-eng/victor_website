@@ -171,7 +171,6 @@ gets HOME in front, so it still works from the 404 page at a deep address."
              ,@(loop for (id heading) in toc
                      collect `(:a :href ,(format nil "#~a" id) ,heading))))
        (:div :class "header-tools"
-        ,(source-toggle)
         ,(theme-toggle)
         ,(command-button)))
       ;; Rail only: the links, at the bottom of the column.
@@ -186,7 +185,7 @@ TREE is a page's HTML tree, before it is rendered: plain lists. So the side rail
 table of contents is read from the page itself, and a new part in content.lisp
 shows up in it with no extra work.
 A section looks like (:section :id \"part-1\" ... (:h2 ... \"How it works\") ...),
-see SECTION-WITH-SOURCE: its heading is the last thing in its <h2>.
+see SECTION: its heading is the last thing in its <h2>.
 This is a recursive function: for a list that isn't a section, it asks the same
 question of every element and joins the answers (LOOP ... APPEND)."
   (cond ((atom tree) nil)                       ; a string or a number: no sections
@@ -198,18 +197,6 @@ question of every element and joins the answers (LOOP ... APPEND)."
              (when (and h2 (getf attributes :id))
                (list (list (getf attributes :id) (car (last h2))))))))
         (t (loop for child in tree append (page-sections child)))))
-
-(defun source-toggle ()
-  "The \"(λ) source\" switch (see source.lisp). A <button> with aria-pressed is
-a toggle button: screen readers say \"Source, toggle button, not pressed\".
-Hidden until static/source-view.js shows it, and it stays hidden on pages with
-nothing to show (the 404)."
-  `(:button :type "button" :class "source-toggle" :hidden t
-            :aria-pressed "false" :data-source-toggle t
-            :title "Show the Lisp that generates this page"
-     (:span :class "source-toggle-glyph" :aria-hidden "true"
-      (:span :class "c-paren" "(") "λ" (:span :class "c-paren" ")"))
-     (:span :class "source-toggle-text" "source")))
 
 (defun theme-toggle ()
   "The theme switch: auto (follow the system) -> light -> dark -> auto.
@@ -286,13 +273,8 @@ as in SITE-HEADER, so the links work from the home page, a project page and the 
          when url
            collect `(:group "Links" :label ,label
                      :href ,(site-link url home) :hint ,(link-hint url)))
-   ;; An action instead of a link: no :href, and command-menu.js runs it.
-   ;; Only pages that have a source view get it. The 404 is the one page whose
-   ;; HOME is the base path (see LAYOUT), and it has nothing to show.
-   (unless (equal home *base-path*)
-     (list '(:group "Actions" :label "Toggle source view" :action "toggle-source"
-             :hint "(λ)" :keywords ("view source" "lisp" "code"))))
-   ;; Every page has the theme switch, the 404 too. theme.js listens for it.
+   ;; An action instead of a link: no :href, and theme.js runs it.
+   ;; Every page has the theme switch, the 404 too.
    (list '(:group "Actions" :label "Switch theme" :action "cycle-theme"
            :hint "auto · light · dark"
            :keywords ("dark mode" "light mode" "appearance" "colors")))))
@@ -454,7 +436,6 @@ TOC and RAIL-TITLE are for the side rail (see SITE-HEADER and DEFPAGE)."
         ;; defer = download now, run after the HTML is parsed.
         (:script :src ,(asset-url "motion.js" base) :defer t)
         (:script :src ,(asset-url "command-menu.js" base) :defer t)
-        (:script :src ,(asset-url "source-view.js" base) :defer t)
         (:script :src ,(asset-url "theme.js" base) :defer t))
        (:body :id "top"
         ;; The first thing Tab reaches: keyboard users can jump past the header
@@ -490,12 +471,7 @@ The dots between items come from the CSS, so screen readers don't read them."
 ;;; ------------------------------------------------------------------
 
 (defun section (id number heading &rest content)
-  "A page section with a numbered label, e.g. 01 — About. If the home page has a
-source panel for ID (see HOME-SECTION-SOURCE in source.lisp), it comes along."
-  (section-with-source id number heading (home-section-source id) content))
-
-(defun section-with-source (id number heading panel content)
-  "SECTION, with the source PANEL given explicitly (NIL for none)."
+  "A page section with a numbered label, e.g. 01 — About."
   `(:section :id ,id :class "section"
      (:h2 :class "label" :data-reveal t
       (:span :class "label-num" ,(format nil "~2,'0d" number))
@@ -506,7 +482,7 @@ source panel for ID (see HOME-SECTION-SOURCE in source.lisp), it comes along."
       ;; which PAGE-SECTIONS relies on.
       (:span :class "sr-only" ". ")
       ,heading)
-     ,@(apply #'with-source panel content)))
+     ,@content))
 
 (defun link-list ()
   `(:ul :class "links"
@@ -514,29 +490,12 @@ source panel for ID (see HOME-SECTION-SOURCE in source.lisp), it comes along."
              when url
                collect `(:li (:a :class "pill" :href ,url ,label)))))
 
-(defun terminal ()
-  "The animated REPL window. The full text is already in the HTML, so the page
-makes sense even with JavaScript off; motion.js just replays it."
-  `(:figure :class "terminal" :data-terminal t :data-reveal t :style ,(stagger 4)
-     (:div :class "terminal-bar"
-      (:span :class "dots" (:i) (:i) (:i))
-      (:span :class "terminal-title" "sbcl — victor")
-      (:button :class "terminal-toggle" :type "button" :data-terminal-toggle t
-       :aria-label "Pause animation" "Pause"))
-     (:pre :class "terminal-body" :aria-hidden "true"
-      ,@(loop for (kind text) in *repl*
-              collect `(:span :class ,(format nil "line ~(~a~)" kind)
-                         ,(when (eq kind :in) '(:span :class "prompt" "CL-USER> "))
-                         (:span :class "text" ,text))))))
-
 (defun hero ()
   `(:div :class "hero"
-     ,@(with-source (hero-source)
-         `(:p :class "eyebrow" :data-reveal t :style ,(stagger 0) ,*eyebrow*)
-         `(:h1 :data-reveal t :style ,(stagger 1) ,@*headline*)
-         `(:p :class "intro" :data-reveal t :style ,(stagger 2) ,*intro*)
-         `(:div :data-reveal t :style ,(stagger 3) ,(link-list))
-         (terminal))))
+     (:p :class "eyebrow" :data-reveal t :style ,(stagger 0) ,*eyebrow*)
+     (:h1 :data-reveal t :style ,(stagger 1) ,@*headline*)
+     (:p :class "intro" :data-reveal t :style ,(stagger 2) ,*intro*)
+     (:div :data-reveal t :style ,(stagger 3) ,(link-list))))
 
 (defun timeline (items)
   "Experience or education as a vertical timeline. The line draws itself and the
@@ -1043,59 +1002,54 @@ numbers stay in order either way."
 numbered section per part of the story. Returns a list of trees, one per block."
   (destructuring-bind (&key name slug summary tags links stats video sections
                          diagram funnel gallery &allow-other-keys) project
-    ;; MULTIPLE-VALUE-BIND catches the values CASE-STUDY-SOURCES returns.
-    (multiple-value-bind (hero-panel part-panels diagram-panel funnel-panel gallery-panel)
-        (case-study-sources project)
-      (let ((parts
-              ;; One (heading panel content) list per part of the story.
-              ;; (heading . paragraphs) splits ("How it works" "p1" "p2") into the
-              ;; first element and the rest of the list.
-              (loop for (heading . paragraphs) in sections
-                    for panel in part-panels
-                    collect (list heading panel
-                                  (list `(:div :class "prose" :data-reveal t
-                                           ,@(mapcar (lambda (p) `(:p ,p)) paragraphs))))))
-            (photos (when gallery (gallery gallery name))))
-        ;; A diagram or a funnel becomes a part of its own, right after the part
-        ;; named by its :after. The photos, if there are any, come last.
-        (when diagram
-          (setf parts (insert-part parts
-                                   (list (getf diagram :heading) diagram-panel
-                                         (list (diagram-figure diagram (format nil "~a-diagram" slug))))
-                                   (getf diagram :after))))
-        (when funnel
-          (setf parts (insert-part parts
-                                   (list (getf funnel :heading) funnel-panel (list (funnel funnel)))
-                                   (getf funnel :after))))
-        (when photos
-          (setf parts (append parts
-                              (list (list (getf gallery :heading) gallery-panel (list photos))))))
-        (case-study-page name summary tags links stats video hero-panel parts)))))
+    (let ((parts
+            ;; One (heading content) list per part of the story.
+            ;; (heading . paragraphs) splits ("How it works" "p1" "p2") into the
+            ;; first element and the rest of the list.
+            (loop for (heading . paragraphs) in sections
+                  collect (list heading
+                                (list `(:div :class "prose" :data-reveal t
+                                         ,@(mapcar (lambda (p) `(:p ,p)) paragraphs))))))
+          (photos (when gallery (gallery gallery name))))
+      ;; A diagram or a funnel becomes a part of its own, right after the part
+      ;; named by its :after. The photos, if there are any, come last.
+      (when diagram
+        (setf parts (insert-part parts
+                                 (list (getf diagram :heading)
+                                       (list (diagram-figure diagram (format nil "~a-diagram" slug))))
+                                 (getf diagram :after))))
+      (when funnel
+        (setf parts (insert-part parts
+                                 (list (getf funnel :heading) (list (funnel funnel)))
+                                 (getf funnel :after))))
+      (when photos
+        (setf parts (append parts
+                            (list (list (getf gallery :heading) (list photos))))))
+      (case-study-page name summary tags links stats video parts))))
 
-(defun case-study-page (name summary tags links stats video hero-panel parts)
+(defun case-study-page (name summary tags links stats video parts)
   "The trees of a case-study page: the header, the demo video if there is one,
-then one numbered section per part. PARTS is a list of (heading panel content)."
+then one numbered section per part. PARTS is a list of (heading content)."
   `((:div :class "hero case-hero"
-      ,@(with-source hero-panel
-          `(:p :class "eyebrow" :data-reveal t :style ,(stagger 0)
-             (:a :class "back" :href "./#projects" (:span :aria-hidden "true" "← ") "All projects"))
-          `(:h1 :data-reveal t :style ,(stagger 1) ,name)
-          `(:p :class "intro" :data-reveal t :style ,(stagger 2) ,summary)
-          `(:div :data-reveal t :style ,(stagger 3)
-             (:ul :class "tags" ,@(mapcar (lambda (tag) `(:li ,tag)) tags))
-             (:ul :class "links"
-              ,@(loop for (label url) in links
-                      collect `(:li (:a :class "pill" :href ,url ,label
-                                        (:span :aria-hidden "true" " ↗"))))))
-          `(:ul :class "stats" :data-reveal t :style ,(stagger 4)
-             ,@(loop for (value label) in stats
-                     collect `(:li (:strong ,value) (:span ,label))))))
+      (:p :class "eyebrow" :data-reveal t :style ,(stagger 0)
+         (:a :class "back" :href "./#projects" (:span :aria-hidden "true" "← ") "All projects"))
+      (:h1 :data-reveal t :style ,(stagger 1) ,name)
+      (:p :class "intro" :data-reveal t :style ,(stagger 2) ,summary)
+      (:div :data-reveal t :style ,(stagger 3)
+         (:ul :class "tags" ,@(mapcar (lambda (tag) `(:li ,tag)) tags))
+         (:ul :class "links"
+          ,@(loop for (label url) in links
+                  collect `(:li (:a :class "pill" :href ,url ,label
+                                    (:span :aria-hidden "true" " ↗"))))))
+      (:ul :class "stats" :data-reveal t :style ,(stagger 4)
+         ,@(loop for (value label) in stats
+                 collect `(:li (:strong ,value) (:span ,label)))))
     ;; ASSOC finds the ("Live demo" url) pair in LINKS, if there is one.
     ,(when video
        (demo-video video (second (assoc "Live demo" links :test #'equal))))
-    ,@(loop for (heading panel content) in parts
+    ,@(loop for (heading content) in parts
             for n from 1
-            collect (section-with-source (format nil "part-~d" n) n heading panel content))))
+            collect (apply #'section (format nil "part-~d" n) n heading content))))
 
 (defun about ()
   "The About text, with the portrait beside it once static/media/portrait.jpg

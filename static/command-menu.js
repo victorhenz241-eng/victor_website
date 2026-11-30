@@ -83,8 +83,8 @@ function setupCommandMenu(dialog) {
   // Follow the selected link. dialog.close() first, so a link to a section of
   // this same page (like "./#about") doesn't leave the menu open on top of it.
   function go(option, newTab) {
-    // An action (no link), like "Toggle source view": close the menu and announce
-    // it as an event; the file that owns the feature (source-view.js) listens.
+    // An action (no link), like "Switch theme": close the menu and announce
+    // it as an event; the file that owns the feature (theme.js) listens.
     if (option.dataset.cmdkAction) {
       dialog.close();
       document.dispatchEvent(new CustomEvent("cmdk:action", { detail: option.dataset.cmdkAction }));

@@ -1,8 +1,7 @@
 // motion.js — every moving part of the site, in plain JavaScript (no libraries).
 //
-// Seven features:
+// The features (section 2 below holds helpers they share):
 //   1. Scroll reveal: elements marked data-reveal fade/slide in when they enter the screen.
-//   2. The terminal: replays the REPL session in the hero, with a pause button.
 //   3. The header gets more compact once you scroll down.
 //   4. The nav highlights the section you're reading.
 //   5. Diagrams (project pages): arrows draw themselves, then dots or a walk loop.
@@ -53,14 +52,12 @@ if (reduceMotion || !("IntersectionObserver" in window)) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. The terminal
+// 2. Helpers for the looping animations below
 // ---------------------------------------------------------------------------
-// Lisp wrote every line into the HTML. Here we remember each line's text,
-// empty them all, then "type" them back one character at a time, in a loop.
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// A "gate" for the looping animations below (the terminal, the diagram walk).
+// A "gate" for the looping animations below (the diagram walk).
 // gate(isOpen) takes a function that says whether the animation may run now.
 //   await g.pass()  continues at once if it may run, otherwise waits, without
 //                   any timer, until something calls g.check() while it may.
@@ -79,87 +76,6 @@ function gate(isOpen) {
     },
   };
 }
-
-function setupTerminal(terminal) {
-  const lines = [...terminal.querySelectorAll(".line")];
-  const button = terminal.querySelector("[data-terminal-toggle]");
-  const script = lines.map((line) => {
-    const text = line.querySelector(".text");
-    return { line, text, full: text.textContent, typed: line.classList.contains("in") };
-  });
-
-  // Lock the window's height while it's still full of text, so the page
-  // below doesn't jump up and down as lines appear and disappear.
-  const body = terminal.querySelector(".terminal-body");
-  body.style.minHeight = body.offsetHeight + "px";
-
-  const cursor = document.createElement("span");
-  cursor.className = "cursor";
-
-  let paused = false;  // the button
-  let onScreen = true; // an observer below keeps this up to date
-  const resume = gate(() => !paused && onScreen);
-
-  // Like sleep(), but also waits (at the gate) while the animation is paused
-  // or scrolled out of sight.
-  async function wait(ms) {
-    await sleep(ms);
-    await resume.pass();
-  }
-
-  button.addEventListener("click", () => {
-    paused = !paused;
-    button.textContent = paused ? "Play" : "Pause";
-    button.setAttribute("aria-label", paused ? "Play animation" : "Pause animation");
-    terminal.classList.toggle("is-paused", paused);
-    resume.check();
-  });
-
-  // async/await lets us write the animation top-to-bottom like a script,
-  // even though it's spread out over time.
-  async function play() {
-    while (true) {
-      // Reset: hide every line.
-      for (const s of script) {
-        s.line.hidden = true;
-        s.text.textContent = "";
-      }
-      await wait(600);
-
-      for (const s of script) {
-        s.line.hidden = false;
-        s.line.append(cursor); // move the blinking cursor to this line
-        if (s.typed) {
-          // Type character by character, with a slightly random rhythm
-          // so it feels like a person rather than a machine.
-          for (const char of s.full) {
-            s.text.textContent += char;
-            await wait(28 + Math.random() * 45);
-          }
-          await wait(350);
-        } else {
-          s.text.textContent = s.full; // results appear all at once
-          await wait(1100);
-        }
-      }
-      await wait(4000); // let people read before starting over
-    }
-  }
-
-  if (reduceMotion) {
-    button.hidden = true; // nothing to pause: the text just sits there
-  } else {
-    play();
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(([entry]) => {
-        onScreen = entry.isIntersecting;
-        resume.check();
-      }).observe(terminal);
-    }
-  }
-}
-
-document.querySelectorAll("[data-terminal]").forEach(setupTerminal);
 
 // ---------------------------------------------------------------------------
 // 3. The header shrinks once you scroll
@@ -292,7 +208,7 @@ function setupDiagram(figure) {
     resume.check();
   }
 
-  // Like the terminal's wait(): sleeps, then waits at the gate while not running.
+  // Sleeps, then waits at the gate while not running.
   async function wait(ms) {
     await sleep(ms);
     await resume.pass();
