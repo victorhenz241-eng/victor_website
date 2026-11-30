@@ -41,8 +41,7 @@
                                 :if-does-not-exist :ignore))
   ;; Render every page, timing it, then fill in the numbers and write the files.
   ;; What the footer's "rendered in N ms" covers: building each page's tree and
-  ;; turning it into HTML text (reading the source files for the source view
-  ;; included). Not SBCL starting up, not compiling, not writing files.
+  ;; turning it into HTML text. Not SBCL starting up, not compiling, not writing files.
   ;; The numbers known in advance go in *BUILD-STATS* (see stats.lisp) first,
   ;; so counting lines doesn't end up inside the timing.
   (let* ((stats (list :lisp (lisp-version)

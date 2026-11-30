@@ -259,6 +259,9 @@ very cheaply because the graphics card does the work. Animating `height`, `top` 
 
 ## Effect 3: the typing terminal
 
+> **Removed on 2026-11-30.** The hero terminal is no longer on the site. The code is still in git:
+> `git show 5bb23f9:static/motion.js` prints the old version, if you want to study it.
+
 **In plain words:** Lisp writes the whole REPL session into the HTML. JS saves each
 line's text, empties the lines, and types them back one character at a time, in a loop.
 
@@ -416,6 +419,9 @@ search for it. Then remove it.
 ---
 
 ## Effect 9: "(λ) source" shows the Lisp behind the page
+
+> **Removed on 2026-11-30.** The source view is no longer on the site. The code is still in git:
+> `git show 5bb23f9:src/source.lisp` prints the old version, if you want to study it.
 
 **In plain words:** press `(λ) source` in the header (or pick "Toggle source view" in
 the ⌘K menu). Every section fades out and is replaced by the Lisp that produced it:
