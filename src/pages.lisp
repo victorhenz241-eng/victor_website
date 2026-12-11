@@ -972,7 +972,7 @@ COND tries each one in that order."
 
 (defun project-card (i project)
   ;; &allow-other-keys: the plist also has :stats, :sections... that the card ignores.
-  (destructuring-bind (&key name slug url summary blurb tags featured &allow-other-keys) project
+  (destructuring-bind (&key name slug url summary blurb tags featured live &allow-other-keys) project
     (let ((href (or (and slug (case-study-path slug)) url)))
       `(:li :class ,(if featured "card card-featured" "card card-compact")
             :data-reveal t :style ,(stagger i)
@@ -987,7 +987,12 @@ COND tries each one in that order."
                     name))
           (:p ,(or blurb summary))
           (:ul :class "tags"
-           ,@(mapcar (lambda (tag) `(:li ,tag)) tags)))))))
+           ,@(mapcar (lambda (tag) `(:li ,tag)) tags))
+          ;; :live ("Live website" url): a second, real link on the card, for a
+          ;; project people can try. It sits above the card-wide link (CSS).
+          ,(when live
+             `(:a :class "pill card-live" :href ,(second live) ,(first live)
+                  (:span :aria-hidden "true" " ↗"))))))))
 
 (defun insert-part (parts part after)
   "PARTS with PART added right after the part whose heading is AFTER (or at the
@@ -997,11 +1002,23 @@ numbers stay in order either way."
          (at (if found (1+ found) (length parts))))
     (append (subseq parts 0 at) (list part) (subseq parts at))))
 
+(defun figure (figure)
+  "One :figures entry as a <figure>: the picture in a white frame (charts are
+drawn on white, so they stay readable in the dark theme too) and its caption.
+NIL when the picture's file doesn't exist yet."
+  (destructuring-bind (&key file alt caption &allow-other-keys) figure
+    (let ((img (picture file alt :class "figure-image")))
+      (when img
+        `(:figure :class "figure" :data-reveal t
+           (:div :class "figure-frame" ,img)
+           ,(when caption
+              `(:figcaption :class "diagram-caption" (:span ,caption))))))))
+
 (defun case-study (project)
   "A full page for one project: a header with its numbers and links, then one
 numbered section per part of the story. Returns a list of trees, one per block."
   (destructuring-bind (&key name slug summary tags links stats video sections
-                         diagram funnel gallery &allow-other-keys) project
+                         diagram funnel gallery figures &allow-other-keys) project
     (let ((parts
             ;; One (heading content) list per part of the story.
             ;; (heading . paragraphs) splits ("How it works" "p1" "p2") into the
@@ -1022,6 +1039,15 @@ numbered section per part of the story. Returns a list of trees, one per block."
         (setf parts (insert-part parts
                                  (list (getf funnel :heading) (list (funnel funnel)))
                                  (getf funnel :after))))
+      ;; Each figure (a chart or picture from the project itself) is a part of
+      ;; its own too, placed the same way. LOOP ... WHEN skips one whose file
+      ;; isn't in static/ yet, so a missing picture never leaves an empty part.
+      (loop for figure in figures
+            for content = (figure figure)
+            when content
+              do (setf parts (insert-part parts
+                                          (list (getf figure :heading) (list content))
+                                          (getf figure :after))))
       (when photos
         (setf parts (append parts
                             (list (list (getf gallery :heading) (list photos))))))

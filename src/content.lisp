@@ -74,14 +74,19 @@ until then the section is text only. :alt describes it for people who can't see 
 (defparameter *skills*
   ;; Each list is (group skill skill ...). The first two groups' skills come from
   ;; the CV; Claude, Neo4j, React, Rust, Supabase, n8n and Common Lisp come from
-  ;; the projects on this site, where they were part of what I built myself.
+  ;; the projects on this site, where they were part of what I built myself, and
+  ;; so do RAG, LLM inference, PyTorch, Hugging Face Transformers, vLLM, FAISS
+  ;; and Streamlit (KV Cache Lab and the Student Admin Assistant's RAG part).
   '(("AI & data"
-     "LLM agents" "LLM evaluation" "Text-to-SQL" "Semantic modeling"
-     "Snowflake Cortex Analyst" "Snowflake Cortex Agents" "Claude on Amazon Bedrock")
+     "LLM agents" "LLM evaluation" "RAG" "LLM inference (KV cache)" "Text-to-SQL"
+     "Semantic modeling" "Snowflake Cortex Analyst" "Snowflake Cortex Agents"
+     "Claude on Amazon Bedrock")
     ("Languages & frameworks"
-     "Python" "SQL" "TypeScript" "Rust" "Next.js" "FastAPI" "React" "Common Lisp")
+     "Python" "SQL" "TypeScript" "Rust" "PyTorch" "Hugging Face Transformers"
+     "Next.js" "FastAPI" "React" "Common Lisp")
     ("Infrastructure & tools"
-     "Docker" "Neo4j" "Google Cloud Run" "Vercel" "Supabase" "n8n" "Git"))
+     "Docker" "vLLM" "FAISS" "Neo4j" "Streamlit" "Google Cloud Run" "Vercel"
+     "Supabase" "n8n" "Git"))
   "The toolbox, grouped so a reader can scan it in a few seconds.")
 
 (defparameter *languages*
@@ -101,7 +106,7 @@ until then the section is text only. :alt describes it for people who can't see 
      :org "CentraleSupélec × ESSEC Business School"
      :place "France"
      :dates "2024 – 2028"
-     :summary "GPA 4.0 / 4.0. Machine learning, computer vision, stochastic processes, algorithms, big data systems.")))
+     :summary "GPA 4.0 / 4.0. Machine learning, natural language processing, computer vision, stochastic processes, algorithms, big data systems.")))
 
 (defparameter *outside-work*
   '((:what "Track and field"
@@ -208,8 +213,83 @@ until then the section is text only. :alt describes it for people who can't see 
               (score -> alert "warn + text")
               (score -> hold "on hold"))
       :pulse (content score hold)))
+    (:name "KV Cache Lab"
+     :slug "kv-cache-lab"
+     :url "https://kv-cache-lab.streamlit.app"
+     :featured t
+     :blurb "How much of its memory can a language model forget? A hand-written transformer engine comparing five KV cache compression methods."
+     :summary "An individual NLP project on making language models cheaper to run. I wrote the forward pass of Qwen2.5-0.5B by hand to control every byte of its KV cache, then compared five compression methods, two baselines and vLLM on 120 long-document questions. Rounding the cache to 4 bits, with keys grouped per channel, answers as well as the full cache in 18% of its memory."
+     :tags ("PyTorch" "Transformers" "vLLM" "Streamlit" "Docker")
+     :links (("Live website" "https://kv-cache-lab.streamlit.app")
+             ("Code" "https://github.com/victorhenz241-eng/kv-cache-compression")
+             ("Report" "https://github.com/victorhenz241-eng/kv-cache-compression/blob/main/report.pdf"))
+     :stats (("93.3%" "accuracy at 4 bits, keys per channel (full cache: 91.7%)")
+             ("18%" "of the full 32-bit cache, about 36% of a 16-bit one")
+             ("120" "test questions, 1,000 to 4,000 tokens long")
+             ("5" "compression methods, all written by hand"))
+     :live ("Live website" "https://kv-cache-lab.streamlit.app")
+     ;; The card shows the report's picture of what each method keeps, padded to
+     ;; the card's shape. Without the file, it would show the :stat instead.
+     :card (:image "media/kv-cache-lab-card.png"
+            :alt "Five rows of small squares, one per method, showing which tokens of a prompt each one still holds when the question is asked.")
+     :stat ("18%" "of the memory, same accuracy")
+     :sections
+     (("The question"
+       "When a language model reads a text, every layer stores a key and a value for every token, so later tokens can look back at them without recomputing them. This store is the KV cache. It grows with every token, and on long documents it, not computation, is what limits how many users a GPU can serve: for Llama-3.1-8B it is about 131 kB per token in 16-bit, so 4.2 GB for a 32,000-token document."
+       "So how much of that memory can a model drop, or blur, before it stops answering correctly?")
+      ("What I built"
+       "I wrote the forward pass of Qwen2.5-0.5B-Instruct by hand: RMSNorm, rotary positions, grouped-query attention over the cache, the MLP. Hugging Face only loads the weights and serves as a reference, and with the full cache my engine reproduces its logits and answers token for token (tested)."
+       "On top of it, five ways to shrink the cache: a sliding window that keeps the first and the most recent tokens (StreamingLLM), eviction of the tokens that got the least attention (H2O), eviction guided by the question (SnapKV), and rounding to 8 or 4 bits with the newest tokens kept exact (KIVI), with keys grouped per token or per channel."
+       "The tests are needle-in-a-haystack questions: a 5-digit number hidden at a known depth in a 1,000 to 4,000-token document, sometimes among decoys. Knowing where the answer sits makes every error explainable: did the cache throw the answer away, or keep it and the model still failed?"
+       "A Streamlit website explains the project in nine pages, with interactive results, real wrong answers and a demo where you pick a method and a budget and watch which words the cache still remembers.")
+      ("What I found"
+       "Rounding to 4 bits with keys grouped per channel answers 93.3% of the questions with 18% of a 32-bit cache, as accurate as the full cache (91.7%). The same 4 bits with keys grouped per token falls to 31.7%: how the numbers are grouped matters as much as how many bits they get."
+       "At a 25% budget, eviction that decides while reading throws the answer away before the question arrives and gets 20.0% right. SnapKV, which waits for the question, gets 79.2%, but it must hold the whole text in memory before it can choose. Two thirds of the 1,082 wrong answers come from an evicted answer, and perplexity, the usual quality measure, barely notices these failures."
+       "vLLM, the production serving engine, gives the same verdict as my full cache on every question, with a first token 40 times faster.")
+      ("How I tested it"
+       "Settings were tuned on 60 validation questions, and every reported number comes from 120 separate test questions, with 95% bootstrap intervals and exact McNemar tests between methods on the same questions. A script sorts each wrong answer by its cause: answer evicted, a decoy's number, corrupted digits, or answer kept but still wrong."
+       "The project runs with one Makefile, in Docker, with unit tests on a tiny random model and linting, as the course asked.")
+      ("Stack"
+       "Python and PyTorch, Hugging Face Transformers for the weights and as a reference, vLLM on an NVIDIA T4 in Google Colab, Streamlit, Docker, Make, pytest and ruff."))
+     ;; The experiment as a picture, drawn by pages.lisp (DIAGRAM-SVG).
+     :diagram
+     (:heading "The setup"
+      :after "What I built"
+      :flow :right
+      :title "KV Cache Lab setup"
+      :caption "The engine reads the document in chunks and stores keys and values in the cache; each method either drops tokens from it or rounds what it keeps. The question is answered from whatever is left."
+      :nodes ((doc    :at (0 1) :label "Long document" :note "1,000 – 4,000 tokens")
+              (engine :at (1 1) :label "My engine" :note "Qwen2.5-0.5B")
+              (cache  :at (2 1) :label "KV cache" :note "keys + values")
+              (evict  :at (2 0) :label "Evict" :note "window · H2O · SnapKV")
+              (round  :at (2 2) :label "Round" :note "8 or 4 bits · KIVI")
+              (answer :at (3 1) :label "Answer" :note "the 5-digit number"))
+      :edges ((doc -> engine "chunks")
+              (engine -> cache "store")
+              (evict -> cache "drop")
+              (round -> cache "shrink")
+              (cache -> answer "what's left"))
+      :pulse (doc engine cache answer))
+     ;; Figures from the report (report/make_figures.py), each one a part of
+     ;; its own, placed after the part named by :after.
+     :figures
+     ((:file "media/kv-cache-lab/what-each-method-keeps.png"
+       :heading "What each method keeps"
+       :after "The setup"
+       :alt "Five rows of squares, one per method, for a 60-token prompt at a 25% budget. Full cache: every token kept. Sliding window: the first few and the last tokens. Heavy hitters: the first tokens and a recent block. SnapKV: scattered tokens, including the needle. 4-bit: every token kept but rounded. The needle sits in the middle; only the full cache, SnapKV and 4-bit still hold it."
+       :caption "A cartoon of each method's rule, not the real model: what the cache still holds when the question arrives, for a 60-token prompt at a 25% budget. The orange box is the needle.")
+      (:file "media/kv-cache-lab/results.png"
+       :heading "The results"
+       :after "What I found"
+       :alt "Two charts. Left: accuracy against memory while answering. 4-bit with keys per channel and 8-bit sit top left, near 93% accuracy at under 30% memory, level with the full cache at 100%. Window and H2O sit low, near 0 to 20%. SnapKV climbs from 52% at 12.5% to 91% at 50%. Right: accuracy by needle position at a 25% budget: window and H2O are at 0% until the needle is at the very end, where they reach 100%."
+       :caption "Left: accuracy against the memory used while answering, with 95% intervals; a hollow dot on a dashed line is SnapKV's peak while reading. Right: accuracy by where the needle sits, at a 25% budget. From the report.")
+      (:file "media/kv-cache-lab/wrong-answers.png"
+       :heading "Where the wrong answers come from"
+       :after "The results"
+       :alt "Horizontal bars of wrong answers out of 120 per method, colored by cause. Window and H2O errors are almost all 'needle evicted'. 4-bit per token mostly gives no number at all. SnapKV errors are mostly corrupted digits. The full cache, 8-bit and 4-bit per channel have 8 to 10 wrong answers each, mostly a decoy's number."
+       :caption "Wrong answers of each test run, sorted automatically by cause. From the report.")))
     (:name "Event-Market Graph"
-     :slug "event-market-graph"           ; a :slug means "give this project its own page"
+     :slug "event-market-graph"          ; a :slug means "give this project its own page"
      :url "https://event-market-graph-ten.vercel.app"
      :featured t
      :blurb "A Neo4j knowledge graph linking geopolitical events to market moves, walked by a LangGraph agent."
@@ -359,6 +439,67 @@ until then the section is text only. :alt describes it for people who can't see 
               (app -> groq "drafts")
               (db -> bot "reads"))
       :pulse (listings sweep db app)))
+    (:name "Student Admin Assistant"
+     :slug "student-admin-assistant"
+     :url "https://huggingface.co/spaces/jawadmallat/student-admin-assistant"
+     :featured t
+     :blurb "An assistant that answers international students' questions about French paperwork from official guides, and refuses when they don't hold the answer. I built the RAG pipeline."
+     :summary "A 4-person team project: an AI assistant that answers international students' questions about French administrative procedures in English, cites the official guide it used, and says so when the guides don't hold the answer. I built the retrieval-augmented generation (RAG) pipeline."
+     :tags ("RAG" "FAISS" "Hugging Face" "Qwen2.5" "team of 4")
+     :live ("Live app" "https://huggingface.co/spaces/jawadmallat/student-admin-assistant")
+     :links (("Live app" "https://huggingface.co/spaces/jawadmallat/student-admin-assistant")
+             ("Code" "https://github.com/guschingedgar/student-admin-assistant"))
+     :stats (("73" "official Service-Public guides, in French")
+             ("3" "checks before an answer is shown")
+             ("7 / 10" "new answerable questions passed the automatic check")
+             ("4 / 5" "unanswerable new questions refused"))
+     :sections
+     (("The problem"
+       "International students in France face visas, residence permits, housing aid, health insurance and bank accounts, and the official answers are spread over French government guides. A chatbot that answers confidently from memory can be wrong about exactly the rules that matter."
+       "So the assistant answers only from the official guides, says which one it used, and refuses when they don't contain the answer.")
+      ("My part"
+       "We were four: Edgar built the corpus and test sets, Jawad the app and its Hugging Face Space, Adem a fine-tuned classifier that tags each question's procedure type. I built the RAG pipeline that writes the answer.")
+      ("How it works"
+       "Each guide is cut at its headings into passages, and every passage starts with its heading path, so a figure like \"2 months\" still says when it applies. A multilingual embedding model (e5-base) puts English questions and French passages in the same space, stored in a FAISS index, and a cross-encoder re-scores the best candidates."
+       "Three checks stand between the model and the student. If the best passage scores below a threshold chosen on practice questions, the assistant refuses without calling the model at all. The model (Qwen2.5-1.5B) can itself answer that the passages don't say. And every amount or multi-digit number in its answer must appear in the passages, or the answer is refused.")
+      ("How well it works"
+       "Every choice was made on practice questions, and the test set was run exactly once, with the settings frozen. The first version got 6 of 15 answerable test questions right and 4 partly right, and refused 3 of the 5 it should have. Every failure has a written cause: a threshold slightly too high, an English word the French guides don't use, or the small model misreading the right passage."
+       "Since a test question can't be reused once seen, the next versions were checked on new questions written beforehand. Version 3 added a dictionary of the guides' official terms and keyword search alongside the vectors. On the last 15 new questions it found the right guide for 9 of the 10 answerable ones, 7 answers passed the automatic check (right guide, in English, every key fact), and it refused 4 of the 5 it should have; read by hand, a few answers still state a wrong rule. An earlier set of new questions gave only 2 or 3 correct out of 10, so with so few questions the numbers move a lot. What is left is mostly the 1.5B model misreading correct passages."
+       "One fix that improved retrieval was not kept: it answered more questions, but some of them wrongly. For this kind of assistant, a refusal is safer than a wrong answer.")
+      ("Stack"
+       "Python, sentence-transformers (e5-base), a bge cross-encoder, BM25, FAISS, Qwen2.5-1.5B-Instruct with Hugging Face Transformers, on a T4 in Google Colab; the app runs on Gradio in a Hugging Face Space."))
+     ;; The pipeline as a picture, drawn by pages.lisp (DIAGRAM-SVG). Without a
+     ;; picture or a :stat, the home page card shows a small copy of it.
+     :diagram
+     (:heading "The pipeline"
+      :after "How it works"
+      :flow :right
+      :title "Student Admin Assistant RAG pipeline"
+      :caption "Simplified. Gates 2 and 3 (the model's own refusal, and the check on figures) run between the model and the answer."
+      :nodes ((guides   :at (0 0) :label "73 guides" :note "Service-Public")
+              (question :at (0 2) :label "Question" :note "in English")
+              (index    :at (1 0) :label "FAISS index" :note "e5-base passages")
+              (search   :at (1 2) :label "Search" :note "vectors + keywords")
+              (rescore  :at (2 2) :label "Re-score" :note "cross-encoder")
+              (gate     :at (2 1) :label "Gate 1" :note "confident enough?")
+              (refuse   :at (3 2) :label "Refusal" :note "model never called")
+              (llm      :at (3 1) :label "Qwen2.5-1.5B" :note "top 4 passages")
+              (answer   :at (3 0) :label "Answer" :note "+ official source"))
+      :edges ((guides -> index "embed")
+              (index -> search)
+              (question -> search)
+              (search -> rescore "top 20")
+              (rescore -> gate)
+              (gate -> refuse "too low")
+              (gate -> llm "yes")
+              (llm -> answer))
+      :pulse (question search rescore gate llm answer))
+     :figures
+     ((:file "media/student-admin-assistant/refusal-threshold.png"
+       :heading "Choosing when to refuse"
+       :after "The pipeline"
+       :alt "Two charts. Left: histogram of the best retrieval score for 309 answerable and 23 no-answer practice questions; the no-answer ones pile up near 0, the answerable ones spread up to 1, and a dashed line marks the threshold just above 0. Right: as the threshold rises, the share of answerable questions kept falls from 1 to 0 while the share of no-answer questions refused jumps to about 0.9 almost at once."
+       :caption "How Gate 1's threshold was chosen, on practice questions only (first version). Questions the guides can't answer score near zero, so a low cut-off refuses 91% of them while keeping 83% of the answerable ones.")))
     (:name "Virgile"
      :slug "virgile"
      ;; No :url or :links: the repo is private for now, and a link to it would be a 404.

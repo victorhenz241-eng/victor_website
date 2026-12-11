@@ -561,6 +561,9 @@ kbd {
 .card:hover .arrow { transform: translate(2px, -2px); color: var(--text); }
 .card p { color: var(--muted); margin: 0; max-width: var(--measure); }
 .card .tags { margin-top: 0.25rem; }
+/* A card's own live link: above the card-wide link (z-index 1), so it opens the
+   live project while a click anywhere else still opens the case study. */
+.card-live { position: relative; z-index: 2; align-self: flex-start; margin-top: 0.5rem; }
 
 /* The compact row: a small tile on the left, the text on the right. */
 .card-compact {
@@ -1484,3 +1487,14 @@ kbd {
   /* Cards don't lift. */
   .card:hover .card-media { transform: none; }
 }
+
+/* ---------- Figures: charts and pictures from a project, on a case-study page ---------- */
+.figure { margin: 0; }
+.figure-frame {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;            /* the charts are drawn on white: keep it in dark mode */
+  padding: var(--s2);
+}
+.figure-image { display: block; width: 100%; height: auto; }
+.figure .diagram-caption { margin-top: var(--s2); }
